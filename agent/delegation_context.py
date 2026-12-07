@@ -19,6 +19,7 @@ _NON_DISPATCHER_OWNED_CONTEXT: ContextVar[bool] = ContextVar("hermes_non_dispatc
 
 DELEGATED_CHILD_ENV_MARKER = "HERMES_DELEGATED_CHILD_CONTEXT"
 
+DELEGATED_PIN_ENV = "HERMES_DELEGATED_KANBAN_DB"
 KANBAN_ENV_KEYS: tuple[str, ...] = (
     "HERMES_KANBAN_TASK", "HERMES_KANBAN_RUN_ID", "HERMES_KANBAN_CLAIM_LOCK",
     "HERMES_KANBAN_GOAL_MODE", "HERMES_KANBAN_GOAL_MAX_TURNS",
@@ -138,6 +139,11 @@ def scrub_kanban_env(env: Mapping[str, str] | MutableMapping[str, str]) -> dict[
         del cleaned["HERMES_SESSION_SOURCE"]
     inherited = str(env.get(DELEGATED_CHILD_ENV_MARKER) or "")
     cleaned[DELEGATED_CHILD_ENV_MARKER] = inherited if inherited and inherited != "1" else _fenced_kanban_root()
+    # Record the dispatcher pin once, at spawn. A descendant that later sets its own
+    # HERMES_KANBAN_DB (a test fixture) must not turn that path into the fenced pin.
+    pin = str(env.get(DELEGATED_PIN_ENV) or env.get("HERMES_KANBAN_DB") or "").strip()
+    if pin:
+        cleaned[DELEGATED_PIN_ENV] = pin
     return cleaned
 
 
@@ -155,7 +161,7 @@ def kanban_path_is_fenced(path: os.PathLike[str] | str) -> bool:
         return True
     from pathlib import Path
     target = Path(path).expanduser().resolve()
-    pinned = os.environ.get("HERMES_KANBAN_DB", "").strip()
+    pinned = (os.environ.get(DELEGATED_PIN_ENV) or os.environ.get("HERMES_KANBAN_DB") or "").strip()
     if pinned and target == Path(pinned).expanduser().resolve():
         return True
     try:

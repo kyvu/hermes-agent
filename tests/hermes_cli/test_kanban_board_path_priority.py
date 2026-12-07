@@ -268,3 +268,23 @@ def test_notifier_seam_connect_lands_on_pinned_db(monkeypatch, tmp_path):
             assert any(r[0] == "pinned task" for r in rows), (
                 f"per-slug connect lost the pinned DB for board={slug!r}"
             )
+
+
+def test_fence_uses_spawn_time_pin_not_live_db_env(tmp_path, monkeypatch):
+    """A descendant that sets its own HERMES_KANBAN_DB (temp fixture outside the fenced
+    root) is not fenced; the spawn-time pin stays fenced."""
+    from agent.delegation_context import (
+        DELEGATED_CHILD_ENV_MARKER, DELEGATED_PIN_ENV, kanban_path_is_fenced, scrub_kanban_env,
+    )
+    root = tmp_path / "root"
+    root.mkdir()
+    pin = tmp_path / "pinned" / "kanban.db"
+    fixture = tmp_path / "fixture" / "kanban.db"
+    monkeypatch.setenv(DELEGATED_CHILD_ENV_MARKER, str(root))
+    monkeypatch.setenv("HERMES_KANBAN_DB", str(pin))
+    env = scrub_kanban_env(dict(__import__("os").environ))
+    assert env[DELEGATED_PIN_ENV] == str(pin)
+    monkeypatch.setenv(DELEGATED_PIN_ENV, env[DELEGATED_PIN_ENV])
+    monkeypatch.setenv("HERMES_KANBAN_DB", str(fixture))
+    assert not kanban_path_is_fenced(fixture)
+    assert kanban_path_is_fenced(pin)
